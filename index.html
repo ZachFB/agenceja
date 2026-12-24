@@ -69,6 +69,11 @@ h1{font-size:clamp(1rem,min(5vw,2.5vh),1.8rem)}.annee{font-size:min(23vw,9.5vh)}
 .bloc-annee{margin:clamp(20px,3.2vh,34px) auto clamp(6px,1.6vh,18px)}
 .chantier{margin-top:clamp(22px,3.5vh,34px)}}
 @media(max-height:500px){section p,.chantier p,footer span:first-child{display:none}.bloc-annee{margin:22px 0 10px}.chantier{margin-top:20px;padding:8px}}
+@media(max-width:760px) and (orientation:portrait){
+.chantier{padding:clamp(12px,2vh,24px) 12px}
+.chantier strong{font-size:min(11.5vw,5.2vh);line-height:1.05;text-transform:uppercase}
+.barre{height:clamp(12px,2vh,18px);margin-top:clamp(10px,1.8vh,18px)}}
+@media(max-width:760px) and (orientation:portrait) and (min-height:820px){.chantier p{display:block;margin:8px 0 0}}
 </style></head><body>
 <div class="traits" aria-hidden="true"><i style="--y:20vh;--h:3px;--f:1px;--d:7s;--r:-1s"></i><i style="--y:45vh;--h:90px;--f:35px;--d:13s;--r:-4s"></i><i style="--y:65vh;--h:2px;--f:0px;--d:5s;--r:-2s"></i><i style="--y:85vh;--h:5px;--f:2px;--d:9s;--r:-6s"></i><i style="--y:105vh;--h:60px;--f:28px;--d:16s;--r:-9s"></i><i style="--y:130vh;--h:3px;--f:1px;--d:8s;--r:-3s"></i></div>
 <canvas id="neige" aria-hidden="true"></canvas>
@@ -102,7 +107,7 @@ function creer(el,annee){const w=el.offsetWidth,haut=annee?Math.round(parseFloat
 if(annee){const sp=el.querySelector('.roue span'),p=document.createElement('i');p.style.cssText='display:inline-block;width:0;height:0';sp.appendChild(p);
 s.base=p.getBoundingClientRect().top-sp.getBoundingClientRect().top;p.remove();s.f=parseFloat(getComputedStyle(sp).fontSize);s.x4=el.querySelector('.roue').offsetLeft-el.querySelector('.g').offsetLeft;bas=s.base}
 const cw=w+2*MARGE,ch=haut+bas+(annee?Math.round(haut*.9):0),c=document.createElement('canvas');c.className='tas';c.style.cssText=`left:${-MARGE}px;top:${-haut}px;width:${cw}px;height:${ch}px`;
-el.appendChild(c);s.c=c;s.cols=Math.ceil(cw/C);s.rows=Math.floor((haut+bas)/C);s.coule=[];c.width=s.cols;c.height=Math.ceil(ch/C);s.g=c.getContext('2d');s.img=s.g.createImageData(s.cols,s.rows);
+el.appendChild(c);s.c=c;s.cols=Math.ceil(cw/C);s.rows=Math.floor((haut+bas)/C);s.coule=[];s.H=Math.ceil(ch/C);const dp=Math.min(3,devicePixelRatio||1);c.width=Math.round(cw*dp);c.height=Math.round(ch*dp);s.g=c.getContext('2d');s.g.setTransform(dp*C,0,0,dp*C,0,0);
 s.m=new Uint8Array(s.cols*s.rows);s.n=new Uint8Array(s.cols*s.rows);
 // hauteur limite de la neige (en lignes) : une montagne, pas un mur
 const sommet=annee?(haut+s.base-s.f*.88):haut*.2;
@@ -114,10 +119,15 @@ for(let y=rows-1;y>=0;y--)for(let k=0;k<cols;k++){const x=s.sens>0?k:cols-1-k,i=
 if(y===rows-1){if(!s.annee||x<MARGE/C-3||x>cols-MARGE/C+3)n[i]=0;else if(y>8&&n[i-8*cols]&&Math.random()<.04){n[i]=0;s.coule.push({x:x+.5+(Math.random()-.5),y,v:.15+Math.random()*.15,age:0})}continue} // le pied de l'année retient la neige
 let nx=null;if(libre(x,y+1))nx=x;else if(Math.random()<.6){const d=Math.random()<.5?-1:1;if(libre(x+d,y+1)&&libre(x+d,y))nx=x+d}
 if(nx===null)continue;n[i]=0;if(nx>=0&&nx<cols)n[i+cols+nx-x]=1}}
-function dessinerTas(s){const {cols,n,img}=s,d=img.data;for(let i=0;i<n.length;i++){const p=i*4;if(!n[i]){d[p+3]=0;continue}
-const dessus=i<cols||!n[i-cols],grain=(i*2654435761>>>24)%16;
-d[p]=dessus?255:214+grain;d[p+1]=dessus?255:226+grain;d[p+2]=255;d[p+3]=255}const g=s.g;g.clearRect(0,0,cols,s.c.height);g.putImageData(img,0,0);g.fillStyle=g.strokeStyle='#e6eeff';g.lineWidth=.8;g.lineCap='round';
-s.coule=s.coule.filter(k=>k.y<s.c.height);for(const k of s.coule){k.v+=.02;k.y+=Math.min(k.v,1.1);g.globalAlpha=Math.min(1,(s.c.height-k.y)/(s.c.height-s.rows+1));g.fillRect(k.x-.6,k.y-1,1.2,1.8)}g.globalAlpha=1}
+// flocons ronds et nets : bord arrondi et irrégulier, cœur compact, ombre bleutée
+function dessinerTas(s){const {cols,rows,n}=s,g=s.g;g.clearRect(0,0,cols,s.H);
+const fond=new Path2D(),bord=new Path2D(),eclats=new Path2D(),rond=(p,x,y,r)=>{p.moveTo(x+r,y);p.arc(x,y,r,0,6.3)};let haut=rows;
+for(let i=0;i<n.length;i++){if(!n[i])continue;const x=i%cols,y=i/cols|0,h=(Math.imul(i,2654435761)>>>24)/255;if(y<haut)haut=y;
+const dedans=x>0&&x<cols-1&&y>0&&y<rows-1&&n[i-1]&&n[i+1]&&n[i-cols]&&n[i+cols];
+if(dedans){fond.rect(x-.05,y-.05,1.1,1.1);if(h>.975)rond(eclats,x+.5,y+.5,.45)}else rond(bord,x+.5+(h-.5)*.5,y+.5,.72+h*.4)}
+const d=g.createLinearGradient(0,haut,0,rows);d.addColorStop(0,'#fff');d.addColorStop(1,'#cbdaff');
+g.fillStyle=d;g.fill(fond);g.fill(bord);g.fillStyle='#fff';g.fill(eclats);
+s.coule=s.coule.filter(k=>k.y<s.H);for(const k of s.coule){k.v+=.02;k.y+=Math.min(k.v,1.1);g.globalAlpha=Math.min(1,(s.H-k.y)/(s.H-s.rows+1));g.beginPath();g.arc(k.x,k.y,.75,0,6.3);g.fill()}g.globalAlpha=1}
 function tas(){S.forEach(s=>s.c.remove());S=[];creer($('chantier'),false);creer($('bloc'),true)}
 function tourner(){const s=S.find(s=>s.annee);if(!s)return;const r=document.querySelector('.roue'),dy=new DOMMatrix(getComputedStyle(r).transform).m42,k=Math.round(-dy/(s.f*1.1)),c=k===1?'7':'6';if(c!==s.chiffre){s.chiffre=c;masque(s)}}
 setInterval(tourner,200);
